@@ -32,12 +32,12 @@ namespace TinyUtility
     // Time
     // ============================================================================================
 
-    public static int TimeScale { get; private set; } = 1;
+    /// <summary>The game speed, read from Unity: the game's own speed key changes it too.</summary>
+    public static int TimeScale => Mathf.RoundToInt(Time.timeScale);
 
     public static void ChangeTimeScale(int delta)
     {
-      TimeScale = Math.Max(1, TimeScale + delta);
-      Time.timeScale = TimeScale;
+      Time.timeScale = Math.Max(1, TimeScale + delta);
       Log.Msg($"Time scale is {TimeScale}");
     }
 
@@ -63,7 +63,10 @@ namespace TinyUtility
     {
       var manager = RequireManager("clear the inventory");
       if (manager == null) return;
-      manager.inventory.Clear();
+      // Empty the stacks and let Manager.LateUpdate remove them: it also drops their UI slot and their
+      // inventorySlotFinder entry, which inventory.Clear() left pointing at stacks the save no longer has.
+      foreach (var slot in manager.inventory)
+        if (slot != null) slot.amountInStack = 0;
     }
 
     /// <summary>Adds <paramref name="amount"/> of each item to the inventory.</summary>

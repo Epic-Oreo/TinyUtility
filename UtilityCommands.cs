@@ -107,6 +107,26 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
+        Name = "gamekeys", Aliases = new[] { "hotkeys" }, Usage = "",
+        Description = "Lists the game's own rebindable hotkeys and any mod controls on the same key.",
+        Run = ctx =>
+        {
+          var sm = SaveManager.instance;
+          if (sm == null) { ctx.Error("The game's SaveManager isn't loaded yet."); return; }
+          // Every public HotKey field on SaveManager (key_inventory, key_shop, ...), so new ones show up too.
+          var lines = new List<string>();
+          foreach (var f in typeof(SaveManager).GetFields().Where(f => f.FieldType == typeof(HotKey)))
+          {
+            if (!(f.GetValue(sm) is HotKey hk)) continue;
+            string clash = string.Join(", ", Controls.List.Where(c => c.Key == hk.keycode || c.Alt == hk.keycode).Select(c => $"{c.Mod}/{c.Name}"));
+            lines.Add($"{f.Name.Substring(4)}: {Controls.KeyName(hk.keycode)}" + (clash.Length > 0 ? $"  (also {clash})" : ""));
+          }
+          ctx.Reply(lines.Count + " game hotkey(s):" + Commands.ListLines(lines, 50));
+        },
+      });
+
+      Register(new Commands.Command
+      {
         Name = "grow", Usage = "", Description = "Fully grows every plant on the farm.",
         Run = ctx => GameActions.GrowAllPlants(),
       });
@@ -114,14 +134,14 @@ namespace TinyUtility
       Register(new Commands.Command
       {
         Name = "plant", Usage = "<plant name>",
-        Description = "Picks the plant F7 plants under the mouse (fully grown if Dev Tools says so).",
+        Description = "Picks the plant the Plant Dev Tools plant key (F7) plants under the mouse (fully grown if Dev Tools says so).",
         Run = ctx =>
         {
           if (ctx.Rest.Length == 0) { ctx.Error("Usage: /plant <plant name>, e.g. /plant carrot"); return; }
           PlantData plant = FindOne(ctx.Rest, GameActions.AllPlants, p => p.name, p => new string[0], ctx, "plant");
           if (plant == null) return;
           DevToolsWindow.SelectedPlant = plant;
-          ctx.Reply($"Selected {plant.name}. Point at empty tilled soil and press F7.");
+          ctx.Reply($"Selected {plant.name}. Point at empty tilled soil and press {TinyUtilityMod.PlantKey.KeysText}.");
         },
       });
 

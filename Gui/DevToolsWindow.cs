@@ -53,7 +53,7 @@ namespace TinyUtility.Gui
       // ---- Plants ----
       GUILayout.Space(6);
       GUILayout.Label("Plants", TinyUI.HeaderLabel);
-      GUILayout.Label("F7 plants the selected plant under the mouse. F8 grows the plant under the mouse.", TinyUI.SmallLabel);
+      GUILayout.Label($"{TinyUtilityMod.PlantKey.KeysText} plants the selected plant under the mouse. {TinyUtilityMod.GrowKey.KeysText} grows the plant under the mouse.", TinyUI.SmallLabel);
       if (GUILayout.Button("Grow All Plants"))
         GameActions.GrowAllPlants();
 
