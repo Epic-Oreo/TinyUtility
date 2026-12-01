@@ -1,3 +1,5 @@
+> [!CAUTION]
+> **This project uses AI! You can read more about it [HERE](https://github.com/Epic-Oreo/TinyLib/blob/main/AI_DISCLOSURE.md)**
 # TinyUtility
 
 Cheats and debug tools for **Tiny Terraces**, built on [TinyLib](https://github.com/Epic-Oreo/TinyLib)'s in-game menu and console. Needs `TinyLib.dll` in the game's `Mods` folder.
