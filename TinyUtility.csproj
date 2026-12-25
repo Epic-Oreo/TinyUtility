@@ -35,6 +35,8 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="0Harmony">
       <HintPath>$(MelonLoaderDir)\0Harmony.dll</HintPath>
       <Private>False</Private>

@@ -23,8 +23,8 @@ namespace TinyUtility
 
     public override void OnInitializeMelon()
     {
-      _slower = Controls.Register("TinyUtility", "TimeSlower", "Time scale down", KeyCode.LeftBracket);
-      _faster = Controls.Register("TinyUtility", "TimeFaster", "Time scale up", KeyCode.RightBracket);
+      _slower = Controls.Register("TinyUtility", "TimeSlower", "Time scale down (÷2, Shift: −1)", KeyCode.LeftBracket);
+      _faster = Controls.Register("TinyUtility", "TimeFaster", "Time scale up (×2, Shift: +1)", KeyCode.RightBracket);
       _plant = Controls.Register("TinyUtility", "PlantAtCursor", "Plant Dev Tools plant", KeyCode.F7);
       _grow = Controls.Register("TinyUtility", "GrowAtCursor", "Grow plant at mouse", KeyCode.F8);
       TinyUI.AddMenuSection("Cheats", DrawCheats);
@@ -35,13 +35,10 @@ namespace TinyUtility
 
     private static void DrawCheats()
     {
-      GUILayout.Label($"Time Scale: {GameActions.TimeScale}   ( {Controls.KeyName(_slower.Key)} / {Controls.KeyName(_faster.Key)} to change )");
+      GUILayout.Label($"Time Scale: {GameActions.TimeScale}   ( {Controls.KeyName(_slower.Key)} / {Controls.KeyName(_faster.Key)} halve / double, with Shift -1 / +1 )");
 
       if (GUILayout.Button("Add 1000 Gold"))
         GameActions.AddGold(1000);
-
-      if (GUILayout.Button("Clear Inventory"))
-        GameActions.ClearInventory();
 
       if (GUILayout.Button("Unlock All Tiles"))
         GameActions.UnlockAllTiles();
@@ -58,17 +55,19 @@ namespace TinyUtility
       if (GUILayout.Button("Unlock All Recipes"))
         GameActions.UnlockAllRecipes();
 
-      if (GUILayout.Button("Export Items & Plants (CSV)"))
-        GameActions.ExportContentCsv();
+      if (GUILayout.Button("Unlock All Shop Items"))
+        GameActions.UnlockAllShopItems();
     }
 
     public override void OnUpdate()
     {
       // Controls don't fire while typing in a text box or choosing a key in Settings.
+      // Shift ([ ] become { }) steps by 1; plain keys halve / double.
+      bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
       if (_faster.Pressed)
-        GameActions.ChangeTimeScale(+1);
+        GameActions.SetTimeScale(shift ? GameActions.TimeScale + 1 : GameActions.TimeScale * 2);
       else if (_slower.Pressed)
-        GameActions.ChangeTimeScale(-1);
+        GameActions.SetTimeScale(shift ? GameActions.TimeScale - 1 : GameActions.TimeScale / 2);
       else if (_plant.Pressed)
       {
         if (DevToolsWindow.SelectedPlant != null) GameActions.PlantAtCursor(DevToolsWindow.SelectedPlant, DevToolsWindow.PlantGrown);

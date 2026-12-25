@@ -35,9 +35,9 @@ namespace TinyUtility
     /// <summary>The game speed, read from Unity: the game's own speed key changes it too.</summary>
     public static int TimeScale => Mathf.RoundToInt(Time.timeScale);
 
-    public static void ChangeTimeScale(int delta)
+    public static void SetTimeScale(int scale)
     {
-      Time.timeScale = Math.Max(1, TimeScale + delta);
+      Time.timeScale = Math.Max(1, scale);
       Log.Msg($"Time scale is {TimeScale}");
     }
 
@@ -578,6 +578,27 @@ namespace TinyUtility
       return (all.Count(m => manager.progressDatasFinished.Contains(m.progressId)), all.Count);
     }
 
+    /// <summary>One line per milestone, in order: done or not, what it needs and what it unlocks. Null when no farm is loaded.</summary>
+    public static List<string> DescribeMilestones()
+    {
+      var manager = Manager.instance;
+      if (manager == null) return null;
+      string Names<T>(IEnumerable<T> list) where T : UnityEngine.Object =>
+        string.Join(", ", (list ?? Enumerable.Empty<T>()).Where(x => x != null).Select(x => x.name));
+      return AllMilestones(manager).Select((m, i) =>
+      {
+        var parts = new List<string>();
+        string needs = string.Join(", ", (m.requiredItemsToUnlock ?? new List<ProgressLevelItem>())
+          .Where(r => r?.item != null).Select(r => $"{r.quantityNeeded} {r.item.itemName}"));
+        if (needs.Length > 0) parts.Add("needs " + needs);
+        foreach (var (label, names) in new[] { ("animals", Names(m.animalsToUnlock)), ("buildings", Names(m.buildingsToUnlock)),
+                   ("items", Names(m.itemsToUnlock)), ("cosmetics", Names(m.cosmeticsToUnlock)) })
+          if (names.Length > 0) parts.Add(label + ": " + names);
+        string done = manager.progressDatasFinished.Contains(m.progressId) ? "[done]" : "[    ]";
+        return $"{i + 1}. {done} {m.progressId} | {string.Join(" | ", parts)}";
+      }).ToList();
+    }
+
     /// <summary>Completes the current milestone without needing its required items.</summary>
     public static void UnlockNextMilestone() => UnlockMilestones(1);
 
@@ -657,6 +678,47 @@ namespace TinyUtility
       var animalButton = manager.animalButton != null ? manager.animalButton.gameObject : null;
       if (animalButton != null && !animalButton.activeSelf && unlockedAnimals != null && unlockedAnimals.Count > 0)
         animalButton.SetActive(true);
+    }
+
+    /// <summary>
+    /// Puts everything the shop can ever sell in it now, without finishing milestones: every purchasable
+    /// item, plus every item and building a milestone unlocks. Items stay after a reload
+    /// (availableItemsForShop is saved). Buildings don't: the game rebuilds them from finished milestones on load.
+    /// </summary>
+    public static void UnlockAllShopItems()
+    {
+      var manager = RequireManager("unlock the shop");
+      if (manager == null) return;
+      MethodInfo addToShop = typeof(Manager).GetMethod("AddBuildingToShop", PrivateInstance);
+      if (addToShop == null)
+      {
+        Log.Warning("Could not find Manager.AddBuildingToShop; nothing unlocked.");
+        return;
+      }
+
+      var milestones = AllMilestones(manager);
+      var items = AllItems.Where(i => i != null && i.purchasable)
+        .Concat(milestones.SelectMany(m => m.itemsToUnlock ?? new List<Item>()))
+        .Where(i => i != null && !manager.availableItemsForShop.Contains(i))
+        .Distinct().ToList();
+      var buildings = milestones.SelectMany(m => m.buildingsToUnlock ?? new List<BuildingData>())
+        .Where(b => b != null && !b.notPurchasable && !manager.availableBuildingsForShop.Contains(b))
+        .Distinct().ToList();
+
+      int failed = 0;
+      foreach (var item in items)
+      {
+        // AddBuildingToShop refuses items that aren't purchasable; milestone items normally are.
+        try { addToShop.Invoke(manager, new object[] { null, item, manager.shopSlots.Count }); }
+        catch (Exception ex) { failed++; Log.Warning($"Shop: '{item.itemName}' failed: {Commands.Describe(ex)}"); }
+      }
+      foreach (var building in buildings)
+      {
+        try { addToShop.Invoke(manager, new object[] { building, null, manager.shopSlots.Count }); }
+        catch (Exception ex) { failed++; Log.Warning($"Shop: '{building.name}' failed: {Commands.Describe(ex)}"); }
+      }
+      Log.Msg($"Shop: added {items.Count + buildings.Count - failed} of {items.Count} item(s) and {buildings.Count} building(s)" +
+              (buildings.Count > 0 ? $"; the {buildings.Count} building(s) leave the shop again on reload unless their milestone is done." : "."));
     }
 
     // ============================================================================================

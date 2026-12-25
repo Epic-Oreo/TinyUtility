@@ -82,15 +82,15 @@ namespace TinyUtility
         {
           if (ctx.Arg(0) == null) { ctx.Reply($"Time scale is {GameActions.TimeScale}."); return; }
           if (!int.TryParse(ctx.Arg(0), out int scale) || scale < 1) { ctx.Error("Use a whole number of 1 or more."); return; }
-          GameActions.ChangeTimeScale(scale - GameActions.TimeScale);
+          GameActions.SetTimeScale(scale);
           ctx.Reply($"Time scale is {GameActions.TimeScale}.");
         },
       });
 
       Register(new Commands.Command
       {
-        Name = "unlock", Usage = "tiles | milestone | milestones | recipes",
-        Description = "Unlocks all land (forest deleted), the next or every milestone, or every recipe.",
+        Name = "unlock", Usage = "tiles | milestone | milestones | recipes | shop",
+        Description = "Unlocks all land (forest deleted), the next or every milestone, every recipe, or everything the shop sells.",
         Run = ctx =>
         {
           switch ((ctx.Arg(0) ?? "").ToLowerInvariant())
@@ -99,7 +99,8 @@ namespace TinyUtility
             case "milestone": GameActions.UnlockNextMilestone(); break;
             case "milestones": GameActions.UnlockAllMilestones(); break;
             case "recipes": GameActions.UnlockAllRecipes(); break;
-            default: ctx.Error("Usage: /unlock tiles | milestone | milestones | recipes"); return;
+            case "shop": GameActions.UnlockAllShopItems(); break;
+            default: ctx.Error("Usage: /unlock tiles | milestone | milestones | recipes | shop"); return;
           }
           ctx.Reply("Done. Details are in the log above.");
         },
@@ -122,6 +123,19 @@ namespace TinyUtility
             lines.Add($"{f.Name.Substring(4)}: {Controls.KeyName(hk.keycode)}" + (clash.Length > 0 ? $"  (also {clash})" : ""));
           }
           ctx.Reply(lines.Count + " game hotkey(s):" + Commands.ListLines(lines, 50));
+        },
+      });
+
+      Register(new Commands.Command
+      {
+        Name = "goals", Aliases = new[] { "milestonelist" }, Usage = "[text]",
+        Description = "Lists the milestones in order: done or not, what each needs and what it unlocks (animals, buildings, items, cosmetics). Text filters the lines, e.g. /goals animals.",
+        Run = ctx =>
+        {
+          var lines = GameActions.DescribeMilestones();
+          if (lines == null) { ctx.Error("No farm is loaded."); return; }
+          var shown = lines.Where(l => ctx.Rest.Length == 0 || l.IndexOf(ctx.Rest, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+          ctx.Reply(shown.Count > 0 ? string.Join("\n", shown) : "No milestone matches.");
         },
       });
 

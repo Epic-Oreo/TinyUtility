@@ -29,6 +29,10 @@ namespace TinyUtility.Gui
     {
       if (GUILayout.Button("Dump UI Sprites & Fonts"))
         GameActions.DumpUi();
+      if (GUILayout.Button("Export Items & Plants (CSV)"))
+        GameActions.ExportContentCsv();
+      if (GUILayout.Button("Clear Inventory"))
+        GameActions.ClearInventory();
 
       // ---- Little guys ----
       GUILayout.Space(6);
