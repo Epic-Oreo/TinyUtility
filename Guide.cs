@@ -18,7 +18,7 @@ namespace TinyUtility
         "GAME SPEED (by default)\n" +
         "- ] doubles the speed and [ halves it\n" +
         "- with Shift, they change it by 1\n" +
-        "- /time 1 goes back to normal");
+        "- /time 1 goes back to normal", "Crown");
 
       TinyUI.AddGuidePage(Mod, "Dev Tools",
         "Tools for testing a farm or a mod.\n\n" +
@@ -28,7 +28,7 @@ namespace TinyUtility
         "Pick a plant in the list, point at the farm and press F7 to plant it. F8 grows the plant under the mouse. Grow All Plants does the whole farm. " +
         "You can change both keys in Settings, under Controls.\n\n" +
         "Clear Inventory empties your storage straight away, without asking.\n\n" +
-        "The two export buttons save the game's UI pictures, and lists of items and plants, for people making mods.");
+        "The two export buttons save the game's UI pictures, and lists of items and plants, for people making mods.", "Gears");
 
       TinyUI.AddGuidePage(Mod, "Commands",
         "Open the console with ` (by default) and type:\n\n" +
@@ -44,7 +44,7 @@ namespace TinyUtility
         "- /hiveframes fills every beehive with frames\n" +
         "- /gamekeys lists the game's own keys\n" +
         "- /clearinv empties your storage\n\n" +
-        "/help lists everything, from every mod.");
+        "/help lists everything, from every mod.", "Tree Tap");
     }
   }
 }
