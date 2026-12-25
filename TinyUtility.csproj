@@ -84,6 +84,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="TinyUtilityMod.cs" />
+    <Compile Include="Guide.cs" />
     <Compile Include="GameActions.cs" />
     <Compile Include="UtilityCommands.cs" />
     <Compile Include="ContentExporter.cs" />

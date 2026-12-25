@@ -31,6 +31,7 @@ namespace TinyUtility
       TinyUI.RegisterWindow(new AddItemWindow());
       TinyUI.RegisterWindow(new DevToolsWindow());
       UtilityCommands.RegisterAll();
+      Guide.Register();
     }
 
     private static void DrawCheats()
