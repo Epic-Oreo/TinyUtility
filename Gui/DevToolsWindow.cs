@@ -27,6 +27,7 @@ namespace TinyUtility.Gui
 
     protected override void DrawContent()
     {
+      TinyUtilityMod.DrawHostOnlyNote();
       if (GUILayout.Button("Dump UI Sprites & Fonts"))
         GameActions.DumpUi();
       if (GUILayout.Button("Export Items & Plants (CSV)"))

@@ -34,8 +34,15 @@ namespace TinyUtility
       Guide.Register();
     }
 
+    /// <summary>Says why the cheat buttons do nothing for a player who joined someone else's farm.</summary>
+    internal static void DrawHostOnlyNote()
+    {
+      if (ModNet.IsJoiner) GUILayout.Label(GameActions.HostOnly);
+    }
+
     private static void DrawCheats()
     {
+      DrawHostOnlyNote();
       GUILayout.Label($"Time Scale: {GameActions.TimeScale}   ( {Controls.KeyName(_slower.Key)} / {Controls.KeyName(_faster.Key)} halve / double, with Shift -1 / +1 )");
 
       if (GUILayout.Button("Add 1000 Gold"))

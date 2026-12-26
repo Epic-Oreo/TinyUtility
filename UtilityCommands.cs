@@ -17,8 +17,15 @@ namespace TinyUtility
     {
       // The command types live in TinyLib.
       void Register(Commands.Command c) => Commands.Register(c);
+      // Commands that change the farm; /time and /guy check for themselves, as part of them only shows things.
+      void RegisterCheat(Commands.Command c)
+      {
+        var run = c.Run;
+        c.Run = ctx => { if (!RefusedForJoiner(ctx)) run(ctx); };
+        Register(c);
+      }
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "gold", Aliases = new[] { "money" }, Usage = "<amount> | +<amount>",
         Description = "Sets your gold, or adds to it with + (\"/gold +1000\").",
@@ -38,7 +45,7 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "give", Aliases = new[] { "item" }, Usage = "<item name or id> [amount]",
         Description = "Adds items to the inventory, e.g. /give wheat flour 5.",
@@ -81,13 +88,14 @@ namespace TinyUtility
         Run = ctx =>
         {
           if (ctx.Arg(0) == null) { ctx.Reply($"Time scale is {GameActions.TimeScale}."); return; }
+          if (RefusedForJoiner(ctx)) return;
           if (!int.TryParse(ctx.Arg(0), out int scale) || scale < 1) { ctx.Error("Use a whole number of 1 or more."); return; }
           GameActions.SetTimeScale(scale);
           ctx.Reply($"Time scale is {GameActions.TimeScale}.");
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "unlock", Usage = "tiles | milestone | milestones | recipes | shop",
         Description = "Unlocks all land (forest deleted), the next or every milestone, every recipe, or everything the shop sells.",
@@ -139,7 +147,7 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "grow", Usage = "", Description = "Fully grows every plant on the farm.",
         Run = ctx => GameActions.GrowAllPlants(),
@@ -167,6 +175,7 @@ namespace TinyUtility
         {
           string sub = (ctx.Arg(0) ?? "").ToLowerInvariant();
           if (Manager.instance == null) { ctx.Error("Load a farm first."); return; }
+          if (sub != "list" && RefusedForJoiner(ctx)) return;
           var types = GameActions.SpawnableGuyTypes();
           switch (sub)
           {
@@ -220,7 +229,7 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "hiveframes", Aliases = new[] { "beeframes", "frames" },
         Description = "Gives every beehive the most honey frames its level allows, for free.",
@@ -233,7 +242,7 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "clearinventory", Aliases = new[] { "clearinv" }, Description = "Empties the inventory.",
         Run = ctx => { GameActions.ClearInventory(); ctx.Reply("Inventory cleared."); },
@@ -253,6 +262,12 @@ namespace TinyUtility
 
     }
 
+
+    private static bool RefusedForJoiner(Commands.CommandContext ctx)
+    {
+      if (ModNet.IsJoiner) ctx.Error(GameActions.HostOnly);
+      return ModNet.IsJoiner;
+    }
 
     /// <summary>
     /// Finds exactly one thing by name: an exact match (name or id) first, then a unique "contains".

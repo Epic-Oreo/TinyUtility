@@ -20,9 +20,19 @@ namespace TinyUtility
 
     private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
 
-    /// <summary>The game's Manager, or null (with a log message) when no farm is loaded.</summary>
+    public const string HostOnly = "Only the host can use cheats in multiplayer.";
+
+    /// <summary>
+    /// The game's Manager for an action that changes the farm, or null (with a log message) when no farm is loaded or
+    /// the player joined someone else's: the host's game would undo the change there, or never hear of it.
+    /// </summary>
     private static Manager RequireManager(string action)
     {
+      if (ModNet.IsJoiner)
+      {
+        Log.Msg(HostOnly);
+        return null;
+      }
       if (Manager.instance == null)
         Log.Msg($"Can't {action}: no farm is loaded (Manager.instance is null).");
       return Manager.instance;
@@ -37,6 +47,7 @@ namespace TinyUtility
 
     public static void SetTimeScale(int scale)
     {
+      if (ModNet.IsJoiner) { Log.Msg(HostOnly); return; } // the host sets the speed
       Time.timeScale = Math.Max(1, scale);
       Log.Msg($"Time scale is {TimeScale}");
     }

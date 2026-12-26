@@ -20,6 +20,7 @@ namespace TinyUtility.Gui
 
     protected override void DrawContent()
     {
+      TinyUtilityMod.DrawHostOnlyNote();
       GUILayout.BeginHorizontal();
       _search = GUILayout.TextField(_search);
       _amountText = GUILayout.TextField(_amountText, GUILayout.Width(40));

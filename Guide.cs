@@ -10,7 +10,7 @@ namespace TinyUtility
     public static void Register()
     {
       TinyUI.AddGuidePage(Mod, "Cheats",
-        "Cheats change your farm for good, and there's no undo. Copy your save first if you care about it.\n\n" +
+        "Cheats change your farm for good, and there's no undo. Copy your save first if you care about it. In multiplayer, only the host can use them.\n\n" +
         "THE TINYT MENU\n" +
         "The Cheats section adds gold, unlocks all land (this removes the forest), finishes milestones, and unlocks every recipe or shop item.\n\n" +
         "ADD ITEM\n" +
