@@ -25,14 +25,19 @@ namespace TinyUtility
         Register(c);
       }
 
+      // <item> is TinyLib's.
+      Commands.RegisterType("plant", () => GameActions.AllPlants.Select(p => p.name));
+      Commands.RegisterType("guytype", () => GameActions.SpawnableGuyTypes().Select(t => t.ToString()));
+      Commands.RegisterType("guy", () => GameActions.LittleGuys.Where(g => g != null).Select(g => g.playerSetName));
+
       RegisterCheat(new Commands.Command
       {
-        Name = "gold", Aliases = new[] { "money" }, Usage = "<amount> | +<amount>",
+        Name = "gold", Aliases = new[] { "money" }, Usage = "<amount|+amount>",
         Description = "Sets your gold, or adds to it with + (\"/gold +1000\").",
         Run = ctx =>
         {
           string a = ctx.Arg(0);
-          if (a == null) { ctx.Error("Usage: /gold <amount> or /gold +<amount>"); return; }
+          if (a == null) { ctx.Error("Usage: /gold <amount|+amount>"); return; }
           bool add = a.StartsWith("+");
           if (!int.TryParse(a.TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
           {
@@ -47,14 +52,14 @@ namespace TinyUtility
 
       RegisterCheat(new Commands.Command
       {
-        Name = "give", Aliases = new[] { "item" }, Usage = "<item name or id> [amount]",
-        Description = "Adds items to the inventory, e.g. /give wheat flour 5.",
+        Name = "give", Aliases = new[] { "item" }, Usage = "<item> [<amount>]",
+        Description = "Adds items to the inventory, by name or id, e.g. /give wheat flour 5.",
         Run = ctx =>
         {
           var args = ctx.Args.ToList();
           int amount = 1;
           if (args.Count > 1 && int.TryParse(args[args.Count - 1], out int n)) { amount = Math.Max(1, n); args.RemoveAt(args.Count - 1); }
-          if (args.Count == 0) { ctx.Error("Usage: /give <item> [amount]"); return; }
+          if (args.Count == 0) { ctx.Error("Usage: /give <item> [<amount>]"); return; }
           if (Manager.instance == null) { ctx.Error("Load a farm first."); return; }
 
           Item item = FindOne(string.Join(" ", args), GameActions.AllItems, i => i.itemName, i => new[] { i.Id, i.name }, ctx, "item");
@@ -84,7 +89,7 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "time", Aliases = new[] { "speed" }, Usage = "[scale]", Description = "Shows or sets the game speed (1 = normal).",
+        Name = "time", Aliases = new[] { "speed" }, Usage = "[<scale>]", Description = "Shows or sets the game speed (1 = normal).",
         Run = ctx =>
         {
           if (ctx.Arg(0) == null) { ctx.Reply($"Time scale is {GameActions.TimeScale}."); return; }
@@ -136,7 +141,7 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "goals", Aliases = new[] { "milestonelist" }, Usage = "[text]",
+        Name = "goals", Aliases = new[] { "milestonelist" }, Usage = "[<text>]",
         Description = "Lists the milestones in order: done or not, what each needs and what it unlocks (animals, buildings, items, cosmetics). Text filters the lines, e.g. /goals animals.",
         Run = ctx =>
         {
@@ -155,11 +160,11 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "plant", Usage = "<plant name>",
+        Name = "plant", Usage = "<plant>",
         Description = "Picks the plant the Plant Dev Tools plant key (F7) plants under the mouse (fully grown if Dev Tools says so).",
         Run = ctx =>
         {
-          if (ctx.Rest.Length == 0) { ctx.Error("Usage: /plant <plant name>, e.g. /plant carrot"); return; }
+          if (ctx.Rest.Length == 0) { ctx.Error("Usage: /plant <plant>, e.g. /plant carrot"); return; }
           PlantData plant = FindOne(ctx.Rest, GameActions.AllPlants, p => p.name, p => new string[0], ctx, "plant");
           if (plant == null) return;
           DevToolsWindow.SelectedPlant = plant;
@@ -169,7 +174,7 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "guy", Aliases = new[] { "guys" }, Usage = "spawn [type] [count] | level [levels] [name] | list",
+        Name = "guy", Aliases = new[] { "guys" }, Usage = "spawn [<guytype>] [<count>] | level [<levels>] [all | <guy>] | list",
         Description = "Spawns little guys, levels them up (all, or one by name), or lists them.",
         Run = ctx =>
         {
@@ -223,7 +228,7 @@ namespace TinyUtility
               break;
             }
             default:
-              ctx.Error("Usage: /guy spawn [type] [count] | /guy level [levels] [name] | /guy list. Types: " + string.Join(", ", types));
+              ctx.Error("Usage: /guy spawn [<guytype>] [<count>] | level [<levels>] [all | <guy>] | list. Types: " + string.Join(", ", types));
               break;
           }
         },
