@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using MelonLoader;
 using TinyUtility;
 // ...
-[assembly: MelonInfo(typeof(TinyUtilityMod), "TinyUtility", "0.2.0", "Epic Oreo")]
+[assembly: MelonInfo(typeof(TinyUtilityMod), "TinyUtility", "0.3.0", "Epic Oreo")]
 [assembly: MelonGame("", "")]
 // General Information about an assembly is controlled through the following 
 // set of attributes. Change these attribute values to modify the information

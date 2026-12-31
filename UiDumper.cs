@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using MelonLoader;
 using MelonLoader.Utils;
 using TinyLib;
@@ -49,6 +51,8 @@ namespace TinyUtility
                                    "UI_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
       string spriteFolder = Path.Combine(folder, "sprites");
       Directory.CreateDirectory(spriteFolder);
+      var clock = System.Diagnostics.Stopwatch.StartNew();
+      Log.Msg("UI dump: collecting sprites...");
 
       var uses = CollectSpriteUses();
 
@@ -61,13 +65,21 @@ namespace TinyUtility
           uses[sprite] = new SpriteUse();
       }
 
-      var rows = WriteSprites(uses, spriteFolder);
+      // Every plant's and tree's sprites too, labelled by the PlantData that owns them.
+      var labels = PlantLabels();
+      foreach (var sprite in labels.Keys)
+        if (!uses.ContainsKey(sprite)) uses[sprite] = new SpriteUse();
+
+      var rows = WriteSprites(uses, labels, folder);
+      Log.Msg($"UI dump: zipping groups ({clock.Elapsed.TotalSeconds:0.0}s)...");
+      WriteGroupZips(folder, rows);
+      Log.Msg($"UI dump: fonts, text styles and index ({clock.Elapsed.TotalSeconds:0.0}s)...");
       WriteSpritesCsv(Path.Combine(folder, "sprites.csv"), rows);
       string fontsHtml = WriteFonts(folder);
       WriteTextStyles(Path.Combine(folder, "text_styles.csv"));
       WriteIndex(Path.Combine(folder, "index.html"), rows, fontsHtml);
 
-      Log.Msg($"UI dump: {rows.Count} sprites ({uses.Values.Count(u => u.Count > 0)} in use) to {folder}");
+      Log.Msg($"UI dump: {rows.Count} sprites ({uses.Values.Count(u => u.Count > 0)} in use) in {clock.Elapsed.TotalSeconds:0.0}s to {folder}");
       return folder;
     }
 
@@ -114,6 +126,33 @@ namespace TinyUtility
       return uses;
     }
 
+    /// <summary>Sprite -> (group, tag) from the plant data: growth stages, display, trunk, shadow, particles.</summary>
+    private static Dictionary<Sprite, (string Group, string Tag)> PlantLabels()
+    {
+      var labels = new Dictionary<Sprite, (string, string)>();
+      void Add(Sprite s, string group, string tag)
+      {
+        if (s != null && !labels.ContainsKey(s)) labels[s] = (group, tag);
+      }
+
+      foreach (var p in Resources.LoadAll<PlantData>("Plants").Concat(Resources.LoadAll<PlantData>("Weeds")))
+      {
+        if (p == null) continue;
+        string group = "Plant: " + p.name;
+        if (p.growthSprites != null)
+          for (int i = 0; i < p.growthSprites.Length; i++) Add(p.growthSprites[i], group, "stage " + i);
+        Add(p.displaySprite, group, "display");
+        Add(p.treeTrunkSprite, group, "trunk");
+        Add(p.treeShadowSprite, group, "shadow");
+        if (p.particleSpritesToUse != null)
+          foreach (var s in p.particleSpritesToUse) Add(s, group, "particle");
+      }
+      return labels;
+    }
+
+    // Unlabelled sprites group by name without the frame number: "Animals_Ducks_Eat_12" -> "Animals_Ducks_Eat".
+    private static readonly Regex FrameSuffix = new Regex(@"_\d+$");
+
     private static string PathOf(Transform t)
     {
       var parts = new List<string>();
@@ -128,21 +167,24 @@ namespace TinyUtility
 
     private sealed class Row
     {
-      public string File, Name, Texture, Roles, ImageTypes, Tints, Paths, Note;
+      public string File, Name, Texture, Roles, ImageTypes, Tints, Paths, Note, Group, Tag, Folder;
       public int X, Y, W, H, Uses;
       public Vector4 Border;
       public float Ppu;
       public Vector2 Pivot;
     }
 
-    private static List<Row> WriteSprites(Dictionary<Sprite, SpriteUse> uses, string spriteFolder)
+    private static List<Row> WriteSprites(Dictionary<Sprite, SpriteUse> uses, Dictionary<Sprite, (string Group, string Tag)> labels,
+                                          string folder)
     {
       var rows = new List<Row>();
       var pixelCache = new Dictionary<Texture2D, Color32[]>();
       var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+      Log.Msg($"UI dump: writing {uses.Count} sprites...");
       foreach (var pair in uses.OrderByDescending(p => p.Value.Count).ThenBy(p => p.Key.name))
       {
+        if (rows.Count > 0 && rows.Count % 250 == 0) Log.Msg($"UI dump: {rows.Count}/{uses.Count} sprites");
         Sprite sprite = pair.Key;
         var row = new Row
         {
@@ -151,6 +193,9 @@ namespace TinyUtility
           Roles = string.Join(" | ", pair.Value.Roles), ImageTypes = string.Join(" | ", pair.Value.ImageTypes),
           Tints = string.Join(" | ", pair.Value.Tints), Paths = string.Join(" | ", pair.Value.Paths),
         };
+        if (labels.TryGetValue(sprite, out var label)) (row.Group, row.Tag) = label;
+        else row.Group = FrameSuffix.Replace(sprite.name, "");
+        row.Folder = SafeName(row.Group);
         rows.Add(row);
 
         try
@@ -171,9 +216,10 @@ namespace TinyUtility
             Array.Copy(all, (row.Y + y) * tw + row.X, crop, y * row.W, row.W);
 
           string file = SafeName(sprite.name);
-          for (int n = 2; !usedNames.Add(file); n++) file = SafeName(sprite.name) + "_" + n;
-          row.File = "sprites/" + file + ".png";
-          File.WriteAllBytes(Path.Combine(spriteFolder, file + ".png"), PngEncoder.Encode(crop, row.W, row.H));
+          for (int n = 2; !usedNames.Add(row.Folder + "/" + file); n++) file = SafeName(sprite.name) + "_" + n;
+          row.File = "sprites/" + row.Folder + "/" + file + ".png";
+          Directory.CreateDirectory(Path.Combine(folder, "sprites", row.Folder));
+          File.WriteAllBytes(Path.Combine(folder, row.File), PngEncoder.Encode(crop, row.W, row.H));
         }
         catch (Exception ex)
         {
@@ -185,13 +231,25 @@ namespace TinyUtility
 
     private static Color32[] ReadPixels(Texture2D tex) => TextureSources.ReadPixels(tex);
 
+    // zips/<group>.zip: one download per group (each group's PNGs are already in their own sprites/<group>/ folder).
+    private static void WriteGroupZips(string folder, List<Row> rows)
+    {
+      string zipFolder = Path.Combine(folder, "zips");
+      Directory.CreateDirectory(zipFolder);
+      foreach (string group in rows.Where(r => r.File != null).Select(r => r.Folder).Distinct(StringComparer.OrdinalIgnoreCase))
+      {
+        try { ZipFile.CreateFromDirectory(Path.Combine(folder, "sprites", group), Path.Combine(zipFolder, group + ".zip")); }
+        catch (Exception ex) { Log.Warning($"UI dump: zip for {group} failed: {ex.GetType().Name} {ex.Message}"); }
+      }
+    }
+
     private static void WriteSpritesCsv(string path, List<Row> rows)
     {
       var sb = new StringBuilder();
-      Csv(sb, "file", "sprite", "texture", "x", "y", "width", "height", "borderLeft", "borderBottom", "borderRight", "borderTop",
+      Csv(sb, "file", "group", "tag", "sprite", "texture", "x", "y", "width", "height", "borderLeft", "borderBottom", "borderRight", "borderTop",
           "ppu", "pivotX", "pivotY", "uses", "roles", "imageTypes", "tints", "examplePaths", "note");
       foreach (var r in rows)
-        Csv(sb, r.File, r.Name, r.Texture, N(r.X), N(r.Y), N(r.W), N(r.H), N(r.Border.x), N(r.Border.y), N(r.Border.z), N(r.Border.w),
+        Csv(sb, r.File, r.Group, r.Tag, r.Name, r.Texture, N(r.X), N(r.Y), N(r.W), N(r.H), N(r.Border.x), N(r.Border.y), N(r.Border.z), N(r.Border.w),
             N(r.Ppu), N(r.Pivot.x), N(r.Pivot.y), N(r.Uses), r.Roles, r.ImageTypes, r.Tints, r.Paths, r.Note);
       File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
     }
@@ -220,7 +278,10 @@ namespace TinyUtility
           object face = Get(font, "faceInfo");
           var atlas = Get(font, "atlasTexture") as Texture2D;
           string atlasFile = "";
-          if (atlas != null)
+          // The CJK fallback atlases are 8192x8192 and took ~40s to encode; nothing to skin from there.
+          if (atlas != null && (long)atlas.width * atlas.height > 2048 * 2048)
+            atlasFile = $"skipped: {atlas.width}x{atlas.height} too big";
+          else if (atlas != null)
           {
             try
             {
@@ -303,27 +364,51 @@ namespace TinyUtility
                 ".c{background:#333;padding:8px;border-radius:4px;width:220px}" +
                 ".c img{image-rendering:pixelated;max-width:204px;max-height:160px;" +
                 "background:repeating-conic-gradient(#555 0 25%,#444 0 50%) 0 0/16px 16px}" +
+                "summary{cursor:pointer;padding:4px 0}details .grid{margin:6px 0 14px}a{color:#8bf}" +
                 ".s{color:#fc6}.u{color:#8c8}small{color:#999;word-break:break-all}</style>");
-      sb.Append("<h1>Tiny Terraces UI sprites</h1><p>Sorted by how often the UI uses them. " +
-                "<span class=\"s\">Sliced</span> sprites with a border are the 9-slice panels and buttons a GUIStyle can stretch. " +
-                "Unused sprites share an atlas with used ones. Full data: sprites.csv, fonts.csv, text_styles.csv.</p>");
-      sb.Append("<h2>Fonts</h2><ul>" + fontsHtml + "</ul><h2>Sprites</h2><div class=\"grid\">");
-      foreach (var r in rows)
+      sb.Append("<h1>Tiny Terraces UI sprites</h1><p>Grouped by owner: <b>Plant:</b> groups come from the game's plant data " +
+                "(growth stages, trunk, shadow); the rest are grouped by name without the frame number. Groups with on-screen UI " +
+                "sprites come first. <span class=\"s\">Sliced</span> sprites with a border are the 9-slice panels and buttons a " +
+                "GUIStyle can stretch. Each group's PNGs are in sprites/&lt;group&gt;/ and zips/&lt;group&gt;.zip. " +
+                "Full data: sprites.csv, fonts.csv, text_styles.csv.</p>");
+      sb.Append("<h2>Fonts</h2><ul>" + fontsHtml + "</ul><h2>Sprites</h2>" +
+                "<input id=\"q\" placeholder=\"Filter groups and sprites (e.g. duck, apple)\" autofocus " +
+                "style=\"width:360px;padding:6px;margin-bottom:10px\" oninput=\"filter(this.value)\">");
+      var groups = rows.GroupBy(r => r.Group)
+                       .OrderByDescending(g => g.Sum(r => r.Uses)).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+      foreach (var g in groups)
       {
-        bool sliced = r.Border != Vector4.zero;
-        sb.Append("<div class=\"c\">");
-        if (r.File != null)
-          sb.Append($"<img src=\"{r.File}\" width=\"{Math.Min(r.W * 4, 204)}\"><br>");
-        sb.Append($"<b>{Esc(r.Name)}</b> {r.W}x{r.H}<br>");
-        if (sliced) sb.Append($"<span class=\"s\">border L{N(r.Border.x)} B{N(r.Border.y)} R{N(r.Border.z)} T{N(r.Border.w)}</span><br>");
-        sb.Append(r.Uses > 0 ? $"<span class=\"u\">used {r.Uses}x: {Esc(r.Roles)}</span><br>" : "<small>not on screen</small><br>");
-        if (!string.IsNullOrEmpty(r.Tints)) sb.Append($"<small>tints {Esc(r.Tints)}</small><br>");
-        if (!string.IsNullOrEmpty(r.Paths)) sb.Append($"<small>{Esc(r.Paths)}</small>");
-        if (!string.IsNullOrEmpty(r.Note)) sb.Append($"<br><small>{Esc(r.Note)}</small>");
-        sb.Append("</div>");
+        // Natural frame order: _2 before _10.
+        var members = g.OrderBy(r => FrameSuffix.Replace(r.Name, ""))
+                       .ThenBy(r => int.TryParse(FrameSuffix.Match(r.Name).Value.TrimStart('_'), out int n) ? n : -1).ToList();
+        string keys = (g.Key + " " + string.Join(" ", members.Select(r => r.Name))).ToLowerInvariant();
+        sb.Append($"<details data-k=\"{Esc(keys)}\"><summary><b>{Esc(g.Key)}</b> ({members.Count})");
+        if (members.Any(r => r.File != null))
+          sb.Append($" · <a href=\"zips/{Esc(members[0].Folder)}.zip\" download>zip</a>" +
+                    $" · <a href=\"sprites/{Esc(members[0].Folder)}/\">folder</a>");
+        sb.Append("</summary><div class=\"grid\">");
+        foreach (var r in members) AppendCard(sb, r);
+        sb.Append("</div></details>");
       }
-      sb.Append("</div>");
+      sb.Append("<script>function filter(q){q=q.trim().toLowerCase();for(const d of document.querySelectorAll('details')){" +
+                "const hit=!q||d.dataset.k.includes(q);d.style.display=hit?'':'none';d.open=!!q&&hit;}}</script>");
       File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+    }
+
+    private static void AppendCard(StringBuilder sb, Row r)
+    {
+      bool sliced = r.Border != Vector4.zero;
+      sb.Append("<div class=\"c\">");
+      if (r.File != null)
+        sb.Append($"<img loading=\"lazy\" src=\"{r.File}\" width=\"{Math.Min(r.W * 4, 204)}\"><br>");
+      sb.Append($"<b>{Esc(r.Name)}</b> {r.W}x{r.H}<br>");
+      if (!string.IsNullOrEmpty(r.Tag)) sb.Append($"<span class=\"u\">{Esc(r.Tag)}</span><br>");
+      if (sliced) sb.Append($"<span class=\"s\">border L{N(r.Border.x)} B{N(r.Border.y)} R{N(r.Border.z)} T{N(r.Border.w)}</span><br>");
+      sb.Append(r.Uses > 0 ? $"<span class=\"u\">used {r.Uses}x: {Esc(r.Roles)}</span><br>" : "<small>not on screen</small><br>");
+      if (!string.IsNullOrEmpty(r.Tints)) sb.Append($"<small>tints {Esc(r.Tints)}</small><br>");
+      if (!string.IsNullOrEmpty(r.Paths)) sb.Append($"<small>{Esc(r.Paths)}</small>");
+      if (!string.IsNullOrEmpty(r.Note)) sb.Append($"<br><small>{Esc(r.Note)}</small>");
+      sb.Append("</div>");
     }
 
     // ============================================================================================

@@ -17,15 +17,27 @@ namespace TinyUtility
     {
       // The command types live in TinyLib.
       void Register(Commands.Command c) => Commands.Register(c);
-
-      Register(new Commands.Command
+      // Commands that change the farm; /time and /guy check for themselves, as part of them only shows things.
+      void RegisterCheat(Commands.Command c)
       {
-        Name = "gold", Aliases = new[] { "money" }, Usage = "<amount> | +<amount>",
+        var run = c.Run;
+        c.Run = ctx => { if (!RefusedForJoiner(ctx)) run(ctx); };
+        Register(c);
+      }
+
+      // <item> is TinyLib's.
+      Commands.RegisterType("plant", () => GameActions.AllPlants.Select(p => p.name));
+      Commands.RegisterType("guytype", () => GameActions.SpawnableGuyTypes().Select(t => t.ToString()));
+      Commands.RegisterType("guy", () => GameActions.LittleGuys.Where(g => g != null).Select(g => g.playerSetName));
+
+      RegisterCheat(new Commands.Command
+      {
+        Name = "gold", Aliases = new[] { "money" }, Usage = "<amount|+amount>",
         Description = "Sets your gold, or adds to it with + (\"/gold +1000\").",
         Run = ctx =>
         {
           string a = ctx.Arg(0);
-          if (a == null) { ctx.Error("Usage: /gold <amount> or /gold +<amount>"); return; }
+          if (a == null) { ctx.Error("Usage: /gold <amount|+amount>"); return; }
           bool add = a.StartsWith("+");
           if (!int.TryParse(a.TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
           {
@@ -38,16 +50,16 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
-        Name = "give", Aliases = new[] { "item" }, Usage = "<item name or id> [amount]",
-        Description = "Adds items to the inventory, e.g. /give wheat flour 5.",
+        Name = "give", Aliases = new[] { "item" }, Usage = "<item> [<amount>]",
+        Description = "Adds items to the inventory, by name or id, e.g. /give wheat flour 5.",
         Run = ctx =>
         {
           var args = ctx.Args.ToList();
           int amount = 1;
           if (args.Count > 1 && int.TryParse(args[args.Count - 1], out int n)) { amount = Math.Max(1, n); args.RemoveAt(args.Count - 1); }
-          if (args.Count == 0) { ctx.Error("Usage: /give <item> [amount]"); return; }
+          if (args.Count == 0) { ctx.Error("Usage: /give <item> [<amount>]"); return; }
           if (Manager.instance == null) { ctx.Error("Load a farm first."); return; }
 
           Item item = FindOne(string.Join(" ", args), GameActions.AllItems, i => i.itemName, i => new[] { i.Id, i.name }, ctx, "item");
@@ -77,20 +89,21 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "time", Aliases = new[] { "speed" }, Usage = "[scale]", Description = "Shows or sets the game speed (1 = normal).",
+        Name = "time", Aliases = new[] { "speed" }, Usage = "[<scale>]", Description = "Shows or sets the game speed (1 = normal).",
         Run = ctx =>
         {
           if (ctx.Arg(0) == null) { ctx.Reply($"Time scale is {GameActions.TimeScale}."); return; }
+          if (RefusedForJoiner(ctx)) return;
           if (!int.TryParse(ctx.Arg(0), out int scale) || scale < 1) { ctx.Error("Use a whole number of 1 or more."); return; }
-          GameActions.ChangeTimeScale(scale - GameActions.TimeScale);
+          GameActions.SetTimeScale(scale);
           ctx.Reply($"Time scale is {GameActions.TimeScale}.");
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
-        Name = "unlock", Usage = "tiles | milestone | milestones | recipes",
-        Description = "Unlocks all land (forest deleted), the next or every milestone, or every recipe.",
+        Name = "unlock", Usage = "tiles | milestone | milestones | recipes | shop",
+        Description = "Unlocks all land (forest deleted), the next or every milestone, every recipe, or everything the shop sells.",
         Run = ctx =>
         {
           switch ((ctx.Arg(0) ?? "").ToLowerInvariant())
@@ -99,7 +112,8 @@ namespace TinyUtility
             case "milestone": GameActions.UnlockNextMilestone(); break;
             case "milestones": GameActions.UnlockAllMilestones(); break;
             case "recipes": GameActions.UnlockAllRecipes(); break;
-            default: ctx.Error("Usage: /unlock tiles | milestone | milestones | recipes"); return;
+            case "shop": GameActions.UnlockAllShopItems(); break;
+            default: ctx.Error("Usage: /unlock tiles | milestone | milestones | recipes | shop"); return;
           }
           ctx.Reply("Done. Details are in the log above.");
         },
@@ -127,17 +141,30 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
+        Name = "goals", Aliases = new[] { "milestonelist" }, Usage = "[<text>]",
+        Description = "Lists the milestones in order: done or not, what each needs and what it unlocks (animals, buildings, items, cosmetics). Text filters the lines, e.g. /goals animals.",
+        Run = ctx =>
+        {
+          var lines = GameActions.DescribeMilestones();
+          if (lines == null) { ctx.Error("No farm is loaded."); return; }
+          var shown = lines.Where(l => ctx.Rest.Length == 0 || l.IndexOf(ctx.Rest, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+          ctx.Reply(shown.Count > 0 ? string.Join("\n", shown) : "No milestone matches.");
+        },
+      });
+
+      RegisterCheat(new Commands.Command
+      {
         Name = "grow", Usage = "", Description = "Fully grows every plant on the farm.",
         Run = ctx => GameActions.GrowAllPlants(),
       });
 
       Register(new Commands.Command
       {
-        Name = "plant", Usage = "<plant name>",
+        Name = "plant", Usage = "<plant>",
         Description = "Picks the plant the Plant Dev Tools plant key (F7) plants under the mouse (fully grown if Dev Tools says so).",
         Run = ctx =>
         {
-          if (ctx.Rest.Length == 0) { ctx.Error("Usage: /plant <plant name>, e.g. /plant carrot"); return; }
+          if (ctx.Rest.Length == 0) { ctx.Error("Usage: /plant <plant>, e.g. /plant carrot"); return; }
           PlantData plant = FindOne(ctx.Rest, GameActions.AllPlants, p => p.name, p => new string[0], ctx, "plant");
           if (plant == null) return;
           DevToolsWindow.SelectedPlant = plant;
@@ -147,12 +174,13 @@ namespace TinyUtility
 
       Register(new Commands.Command
       {
-        Name = "guy", Aliases = new[] { "guys" }, Usage = "spawn [type] [count] | level [levels] [name] | list",
+        Name = "guy", Aliases = new[] { "guys" }, Usage = "spawn [<guytype>] [<count>] | level [<levels>] [all | <guy>] | list",
         Description = "Spawns little guys, levels them up (all, or one by name), or lists them.",
         Run = ctx =>
         {
           string sub = (ctx.Arg(0) ?? "").ToLowerInvariant();
           if (Manager.instance == null) { ctx.Error("Load a farm first."); return; }
+          if (sub != "list" && RefusedForJoiner(ctx)) return;
           var types = GameActions.SpawnableGuyTypes();
           switch (sub)
           {
@@ -200,13 +228,13 @@ namespace TinyUtility
               break;
             }
             default:
-              ctx.Error("Usage: /guy spawn [type] [count] | /guy level [levels] [name] | /guy list. Types: " + string.Join(", ", types));
+              ctx.Error("Usage: /guy spawn [<guytype>] [<count>] | level [<levels>] [all | <guy>] | list. Types: " + string.Join(", ", types));
               break;
           }
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "hiveframes", Aliases = new[] { "beeframes", "frames" },
         Description = "Gives every beehive the most honey frames its level allows, for free.",
@@ -219,7 +247,7 @@ namespace TinyUtility
         },
       });
 
-      Register(new Commands.Command
+      RegisterCheat(new Commands.Command
       {
         Name = "clearinventory", Aliases = new[] { "clearinv" }, Description = "Empties the inventory.",
         Run = ctx => { GameActions.ClearInventory(); ctx.Reply("Inventory cleared."); },
@@ -239,6 +267,12 @@ namespace TinyUtility
 
     }
 
+
+    private static bool RefusedForJoiner(Commands.CommandContext ctx)
+    {
+      if (ModNet.IsJoiner) ctx.Error(GameActions.HostOnly);
+      return ModNet.IsJoiner;
+    }
 
     /// <summary>
     /// Finds exactly one thing by name: an exact match (name or id) first, then a unique "contains".
